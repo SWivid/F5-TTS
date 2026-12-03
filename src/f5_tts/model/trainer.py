@@ -54,7 +54,13 @@ class Trainer:
         local_vocoder_path: str = "",  # local vocoder path
         model_cfg_dict: dict = dict(),  # training config
     ):
-        ddp_kwargs = DistributedDataParallelKwargs(find_unused_parameters=True)
+        # Every parameter is in the loss graph; bucket views avoid a gradient copy and
+        # 50 MB buckets (measured on 8xA800) reduce all-reduce launches.
+        ddp_kwargs = DistributedDataParallelKwargs(
+            find_unused_parameters=False,
+            gradient_as_bucket_view=True,
+            bucket_cap_mb=50,
+        )
 
         if logger == "wandb" and not wandb.api.api_key:
             logger = None
