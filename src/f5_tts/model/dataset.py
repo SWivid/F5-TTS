@@ -193,10 +193,19 @@ class DynamicBatchSampler(Sampler[list[int]]):
         indices, batches = [], []
         data_source = self.sampler.data_source
 
+        min_frames = 0.0
+        max_frames = self.frames_threshold
+        # Match the 0.3-30 s clip filter applied by the datasets' __getitem__.
+        if hasattr(data_source, "target_sample_rate") and hasattr(data_source, "hop_length"):
+            min_frames = 0.3 * data_source.target_sample_rate / data_source.hop_length
+            max_frames = min(30 * data_source.target_sample_rate / data_source.hop_length, self.frames_threshold)
+
         for idx in tqdm(
             self.sampler, desc="Sorting with sampler... if slow, check whether dataset is provided with duration"
         ):
-            indices.append((idx, data_source.get_frame_len(idx)))
+            frame_len = data_source.get_frame_len(idx)
+            if min_frames <= frame_len <= max_frames:
+                indices.append((idx, frame_len))
         indices.sort(key=lambda elem: elem[1])
 
         batch = []
@@ -210,12 +219,8 @@ class DynamicBatchSampler(Sampler[list[int]]):
             else:
                 if len(batch) > 0:
                     batches.append(batch)
-                if frame_len <= self.frames_threshold:
-                    batch = [idx]
-                    batch_frames = frame_len
-                else:
-                    batch = []
-                    batch_frames = 0
+                batch = [idx]
+                batch_frames = frame_len
 
         if not drop_residual and len(batch) > 0:
             batches.append(batch)
