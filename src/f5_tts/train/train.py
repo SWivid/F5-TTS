@@ -21,6 +21,13 @@ def main(model_cfg):
     tokenizer = model_cfg.model.tokenizer
     mel_spec_type = model_cfg.model.mel_spec.mel_spec_type
 
+    # One cache subtree per rank: ranks writing the same kernels race on a shared filesystem.
+    if model_arc.get("torch_compile", False) and (rank := os.environ.get("RANK")) is not None:
+        for key in ("TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"):
+            path = os.environ.get(key)
+            if path and not path.endswith(f"/rank{rank}"):
+                os.environ[key] = f"{path}/rank{rank}"
+
     wandb_project = model_cfg.ckpts.get("wandb_project", "CFM-TTS")
     wandb_run_name = model_cfg.ckpts.get(
         "wandb_run_name",
