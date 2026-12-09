@@ -104,7 +104,14 @@ class F5TTS:
         file_wave=None,
         file_spec=None,
         seed=None,
+        text_frontend=None,
     ):
+        """Synthesize speech, optionally preparing tokens with a per-call frontend.
+
+        text_frontend(reference_text, generation_chunk) returns the complete model
+        token sequence, including the reference. Non-streaming chunks can call the
+        frontend concurrently. Without a callback the normal tokenizer is used.
+        """
         if seed is None:
             seed = random.randint(0, sys.maxsize)
         seed_everything(seed)
@@ -129,6 +136,7 @@ class F5TTS:
             speed=speed,
             fix_duration=fix_duration,
             device=self.device,
+            text_frontend=text_frontend,
         )
 
         if file_wave is not None:
