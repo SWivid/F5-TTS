@@ -147,6 +147,25 @@ wav, sr, spec = f5tts.infer(
 ```
 Check [api.py](../api.py) for more details.
 
+For request-specific pronunciations, pass a `text_frontend` callback to `infer`.
+It receives the reference transcript and the current generated-text chunk. Return
+one complete token sequence in the model's vocabulary, including the reference.
+For example, this callback specifies how to read a standalone `音樂`:
+
+```python
+from f5_tts.model.utils import convert_char_to_pinyin
+
+def read_music(reference, chunk):
+    if chunk == "音樂":
+        return convert_char_to_pinyin([reference])[0] + [" ", "yin1", " ", "yue4"]
+    return convert_char_to_pinyin([reference + chunk])[0]
+
+wav, sr, spec = f5tts.infer(ref_file=ref_file, ref_text=ref_text, gen_text="音樂", text_frontend=read_music)
+```
+
+Chunking and duration estimation use the original text. A callback shared across
+multiple non-streaming chunks must support concurrent calls.
+
 ## TensorRT-LLM Deployment
 
 See [detailed instructions](../runtime/triton_trtllm/README.md) for more information.
