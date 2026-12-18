@@ -71,7 +71,7 @@ def mask_from_frac_lengths(seq_len: int["b"], frac_lengths: float["b"]):
     max_start = seq_len - lengths
 
     rand = torch.rand_like(frac_lengths)
-    start = (max_start * rand).long().clamp(min=0)
+    start = ((max_start + 1) * rand).long().clamp(min=0)
     end = start + lengths
 
     return mask_from_start_end_indices(seq_len, start, end)
