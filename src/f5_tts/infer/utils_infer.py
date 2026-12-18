@@ -123,8 +123,10 @@ def load_vocoder(vocoder_name="vocos", is_local=False, local_path="", device=dev
     elif vocoder_name == "bigvgan":
         try:
             from third_party.BigVGAN import bigvgan
-        except ImportError:
-            print("You need to follow the README to init submodule and change the BigVGAN source code.")
+        except ImportError as e:
+            raise ImportError(
+                "You need to follow the README to init submodule and change the BigVGAN source code."
+            ) from e
         if is_local:
             # download generator from https://huggingface.co/nvidia/bigvgan_v2_24khz_100band_256x/tree/main
             vocoder = bigvgan.BigVGAN.from_pretrained(local_path, use_cuda_kernel=False)
