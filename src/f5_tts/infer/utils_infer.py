@@ -391,6 +391,7 @@ def infer_process(
     speed=speed,
     fix_duration=fix_duration,
     device=device,
+    text_frontend=None,
 ):
     # Split the input text into batches
     audio, sr = torchaudio.load(ref_audio)
@@ -423,6 +424,7 @@ def infer_process(
             speed=speed,
             fix_duration=fix_duration,
             device=device,
+            text_frontend=text_frontend,
         )
     )
 
@@ -448,6 +450,7 @@ def infer_batch_process(
     device=None,
     streaming=False,
     chunk_size=2048,
+    text_frontend=None,
 ):
     audio, sr = ref_audio
     if audio.shape[0] > 1:
@@ -485,8 +488,13 @@ def infer_batch_process(
             local_speed = speed * 0.3
 
         # Prepare the text
-        text_list = [ref_text + gen_text]
-        final_text_list = convert_char_to_pinyin(text_list)
+        if text_frontend is None:
+            final_text_list = convert_char_to_pinyin([ref_text + gen_text])
+        else:
+            tokens = text_frontend(ref_text, gen_text)
+            if not isinstance(tokens, (list, tuple)) or not tokens or not all(isinstance(t, str) for t in tokens):
+                raise ValueError("text_frontend must return a non-empty sequence of token strings (list or tuple)")
+            final_text_list = [list(tokens)]
 
         ref_audio_len = audio.shape[-1] // hop_length
         if fix_dur is not None:
