@@ -307,7 +307,10 @@ class DiT(nn.Module):
         cache: bool = True,
         audio_mask: bool["b n"] | None = None,
     ):
-        if self.text_uncond is None or self.text_cond is None or not cache:
+        text_embed = None
+        if cache:
+            text_embed = self.text_uncond if drop_text else self.text_cond
+        if text_embed is None:
             if audio_mask is None:
                 seq_len = x.shape[1]
             else:
@@ -318,12 +321,6 @@ class DiT(nn.Module):
                     self.text_uncond = text_embed
                 else:
                     self.text_cond = text_embed
-
-        if cache:
-            if drop_text:
-                text_embed = self.text_uncond
-            else:
-                text_embed = self.text_cond
 
         x = self.input_embed(x, cond, text_embed, drop_audio_cond=drop_audio_cond, audio_mask=audio_mask)
 
