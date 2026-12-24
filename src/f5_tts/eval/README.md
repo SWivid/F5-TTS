@@ -41,7 +41,8 @@ bash src/f5_tts/eval/eval_infer_batch.sh
 
 ### Download Evaluation Model Checkpoints
 
-1. Chinese ASR Model: [Paraformer-zh](https://huggingface.co/funasr/paraformer-zh)
+1. Chinese ASR Model: [SeACo-Paraformer on ModelScope](https://www.modelscope.cn/models/iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch)
+   For `--local`, place the model files in `../checkpoints/funasr/paraformer-zh/` to match FunASR's default `paraformer-zh` alias.
 2. English ASR Model: [Faster-Whisper](https://huggingface.co/Systran/faster-whisper-large-v3)
 3. WavLM Model: Download from [Google Drive](https://drive.google.com/file/d/1-aE1NfzpRCLxA4GUxX9ITI3F9LlbtEGP/view).
 
