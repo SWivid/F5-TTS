@@ -25,6 +25,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 import json
 import os
+import string
 
 import rjieba
 import torch
@@ -54,18 +55,20 @@ def get_tokenizer(vocab_file_path: str):
     return vocab_char_map, vocab_size
 
 
+# Map fullwidth Latin letters to the pretrained vocabulary while preserving fullwidth digits and punctuation.
+_PINYIN_TRANSLATION = str.maketrans({";": ",", "“": '"', "”": '"', "‘": "'", "’": "'"})
+_PINYIN_TRANSLATION.update({ord(c) + 0xFEE0: c for c in string.ascii_letters})
+
+
 def convert_char_to_pinyin(reference_target_texts_list, polyphone=True):
     final_reference_target_texts_list = []
-    custom_trans = str.maketrans(
-        {";": ",", "“": '"', "”": '"', "‘": "'", "’": "'"}
-    )  # add custom trans here, to address oov
 
     def is_chinese(c):
         return "\u3100" <= c <= "\u9fff"  # common chinese characters
 
     for text in reference_target_texts_list:
         char_list = []
-        text = text.translate(custom_trans)
+        text = text.translate(_PINYIN_TRANSLATION)
         for seg in rjieba.cut(text):
             seg_byte_len = len(bytes(seg, "UTF-8"))
             if seg_byte_len == len(seg):  # if pure alphabets and symbols

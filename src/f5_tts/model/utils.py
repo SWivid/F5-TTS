@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import random
+import string
 from collections import defaultdict
 from importlib.resources import files
 
@@ -142,14 +143,13 @@ def get_tokenizer(dataset_name, tokenizer: str = "pinyin"):
     return vocab_char_map, vocab_size
 
 
-# convert char to pinyin
+# Map fullwidth Latin letters to the pretrained vocabulary while preserving fullwidth digits and punctuation.
+_PINYIN_TRANSLATION = str.maketrans({";": ",", "“": '"', "”": '"', "‘": "'", "’": "'"})
+_PINYIN_TRANSLATION.update({ord(c) + 0xFEE0: c for c in string.ascii_letters})
 
 
 def convert_char_to_pinyin(text_list, polyphone=True):
     final_text_list = []
-    custom_trans = str.maketrans(
-        {";": ",", "“": '"', "”": '"', "‘": "'", "’": "'"}
-    )  # add custom trans here, to address oov
 
     def is_chinese(c):
         return (
@@ -158,7 +158,7 @@ def convert_char_to_pinyin(text_list, polyphone=True):
 
     for text in text_list:
         char_list = []
-        text = text.translate(custom_trans)
+        text = text.translate(_PINYIN_TRANSLATION)
         for seg in rjieba.cut(text):
             seg_byte_len = len(bytes(seg, "UTF-8"))
             if seg_byte_len == len(seg):  # if pure alphabets and symbols

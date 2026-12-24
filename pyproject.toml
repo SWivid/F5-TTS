@@ -26,7 +26,7 @@ dependencies = [
     "matplotlib",
     "numpy<=1.26.4; python_version<='3.10'",
     "pydub",
-    "pypinyin",
+    "pypinyin<=0.54.0",  # 0.55.0 introduced neutral-tone readings missing from the pretrained vocabulary
     "rjieba",
     "safetensors",
     "soundfile",
