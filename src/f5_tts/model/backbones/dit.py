@@ -83,12 +83,12 @@ class TextEmbedding(nn.Module):
 
         return upsampled_text
 
-    def forward(self, text: int["b nt"], seq_len, drop_text=False):
+    def forward(self, text: int["b nt"], seq_len, drop_text=False, padded_length: int | None = None):
         text = text + 1  # use 0 as filler token. preprocess of batch pad -1, see list_str_to_idx()
         valid_pos_mask = None
         if torch.is_tensor(seq_len):
             seq_len = seq_len.to(device=text.device, dtype=torch.long)
-            max_seq_len = int(seq_len.max().item())
+            max_seq_len = padded_length if padded_length is not None else int(seq_len.max().item())
         else:
             max_seq_len = int(seq_len)
 
@@ -315,7 +315,7 @@ class DiT(nn.Module):
                 seq_len = x.shape[1]
             else:
                 seq_len = audio_mask.sum(dim=1)  # per-sample valid speech length
-            text_embed = self.text_embed(text, seq_len=seq_len, drop_text=drop_text)
+            text_embed = self.text_embed(text, seq_len=seq_len, drop_text=drop_text, padded_length=x.shape[1])
             if cache:
                 if drop_text:
                     self.text_uncond = text_embed
