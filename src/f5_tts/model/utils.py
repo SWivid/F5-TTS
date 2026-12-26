@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import random
 import string
+import unicodedata
 from collections import defaultdict
 from importlib.resources import files
 
@@ -162,8 +163,18 @@ def convert_char_to_pinyin(text_list, polyphone=True):
         for seg in rjieba.cut(text):
             seg_byte_len = len(bytes(seg, "UTF-8"))
             if seg_byte_len == len(seg):  # if pure alphabets and symbols
-                if char_list and seg_byte_len > 1 and char_list[-1] not in " :'\"":
-                    char_list.append(" ")
+                if char_list and seg_byte_len > 1:
+                    prev = char_list[-1]
+                    # rjieba can split "façade" into "fa", "ç", and "ade".
+                    inside_word = (
+                        not prev.isascii()
+                        and len(prev) == 1
+                        and prev.isalpha()
+                        and seg[0].isalpha()
+                        and unicodedata.name(prev, "").startswith("LATIN ")
+                    )
+                    if prev not in " :'\"" and not inside_word:
+                        char_list.append(" ")
                 char_list.extend(seg)
             elif polyphone and seg_byte_len == 3 * len(seg):  # if pure east asian characters
                 seg_ = lazy_pinyin(seg, style=Style.TONE3, tone_sandhi=True)
