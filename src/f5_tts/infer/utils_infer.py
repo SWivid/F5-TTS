@@ -479,7 +479,11 @@ def infer_batch_process(
     else:
         fix_durations = [fix_duration] * len(gen_text_batches)
 
-    def _infer_basic(gen_text, fix_dur):
+    # Draw one noise seed per chunk up front, in chunk order, so seeded runs stay reproducible
+    # when the chunks are sampled concurrently below.
+    chunk_seeds = torch.randint(0, 2**62, (len(gen_text_batches),)).tolist()
+
+    def _infer_basic(gen_text, fix_dur, chunk_seed):
         local_speed = speed
         if len(gen_text.encode("utf-8")) < 10:
             local_speed = speed * 0.3
@@ -506,6 +510,7 @@ def infer_batch_process(
                 steps=nfe_step,
                 cfg_strength=cfg_strength,
                 sway_sampling_coef=sway_sampling_coef,
+                seed=chunk_seed,
             )
             del _
 
@@ -524,27 +529,30 @@ def infer_batch_process(
 
         return generated_wave, generated
 
-    def infer_single_process(gen_text, fix_dur):
-        generated_wave, generated = _infer_basic(gen_text, fix_dur)
+    def infer_single_process(gen_text, fix_dur, chunk_seed):
+        generated_wave, generated = _infer_basic(gen_text, fix_dur, chunk_seed)
         generated_cpu = generated[0].cpu().numpy()
         del generated
         return generated_wave, generated_cpu
 
-    def infer_single_process_streaming(gen_text, fix_dur):
+    def infer_single_process_streaming(gen_text, fix_dur, chunk_seed):
         # for src/f5_tts/socket_server.py
-        generated_wave, generated = _infer_basic(gen_text, fix_dur)
+        generated_wave, generated = _infer_basic(gen_text, fix_dur, chunk_seed)
         del generated
         for j in range(0, len(generated_wave), chunk_size):
             yield generated_wave[j : j + chunk_size], target_sample_rate
 
     if streaming:
         batches_iter = progress.tqdm(gen_text_batches) if progress is not None else gen_text_batches
-        for gen_text, fix_dur in zip(batches_iter, fix_durations):
-            for chunk in infer_single_process_streaming(gen_text, fix_dur):
+        for gen_text, fix_dur, chunk_seed in zip(batches_iter, fix_durations, chunk_seeds):
+            for chunk in infer_single_process_streaming(gen_text, fix_dur, chunk_seed):
                 yield chunk
     else:
         with ThreadPoolExecutor() as executor:
-            futures = [executor.submit(infer_single_process, gt, fd) for gt, fd in zip(gen_text_batches, fix_durations)]
+            futures = [
+                executor.submit(infer_single_process, gt, fd, cs)
+                for gt, fd, cs in zip(gen_text_batches, fix_durations, chunk_seeds)
+            ]
             for future in progress.tqdm(futures) if progress is not None else futures:
                 result = future.result()
                 if result:
