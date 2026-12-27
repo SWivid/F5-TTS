@@ -20,6 +20,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pylab as plt
 import numpy as np
+import soundfile as sf
 import torch
 import torchaudio
 import tqdm
@@ -168,8 +169,9 @@ def transcribe(ref_audio, language=None):
     global asr_pipe
     if asr_pipe is None:
         initialize_asr_pipeline(device=device)
+    audio, sr = sf.read(ref_audio, dtype="float32", always_2d=True)
     return asr_pipe(
-        ref_audio,
+        {"raw": audio.mean(axis=1), "sampling_rate": sr},
         chunk_length_s=30,
         batch_size=128,
         generate_kwargs={"task": "transcribe", "language": language} if language else {"task": "transcribe"},
@@ -393,7 +395,8 @@ def infer_process(
     device=device,
 ):
     # Split the input text into batches
-    audio, sr = torchaudio.load(ref_audio)
+    samples, sr = sf.read(ref_audio, dtype="float32", always_2d=True)
+    audio = torch.from_numpy(samples.T)
     max_chars = int(len(ref_text.encode("utf-8")) / (audio.shape[-1] / sr) * (30 - audio.shape[-1] / sr) * speed)
     gen_text_batches = chunk_text(gen_text, max_chars=max_chars)
     for i, gen_text_i in enumerate(gen_text_batches):
