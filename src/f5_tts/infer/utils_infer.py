@@ -427,6 +427,38 @@ def infer_process(
     )
 
 
+def _cross_fade_waves(waves, fade_samples):
+    """Join waveforms without copying the entire prefix at every boundary."""
+    if len(waves) == 1:
+        return waves[0]
+
+    # A short chunk can overlap completely, so use the accumulated length.
+    total = len(waves[0])
+    overlaps = []
+    for wave in waves[1:]:
+        overlap = min(fade_samples, total, len(wave))
+        overlaps.append(overlap)
+        total += len(wave) - overlap
+
+    if not any(overlaps):
+        return np.concatenate(waves)
+
+    # The original np.linspace fades promote the result to float64.
+    combined = np.empty(total, dtype=np.float64)
+    end = len(waves[0])
+    combined[:end] = waves[0]
+    for wave, overlap in zip(waves[1:], overlaps):
+        start = end - overlap
+        if overlap:
+            fade_out = np.linspace(1, 0, overlap)
+            fade_in = np.linspace(0, 1, overlap)
+            combined[start:end] = combined[start:end] * fade_out + wave[:overlap] * fade_in
+        combined[end : start + len(wave)] = wave[overlap:]
+        end = start + len(wave)
+
+    return combined
+
+
 # infer batches
 
 
@@ -554,41 +586,9 @@ def infer_batch_process(
 
         if generated_waves:
             if cross_fade_duration <= 0:
-                # Simply concatenate
                 final_wave = np.concatenate(generated_waves)
             else:
-                # Combine all generated waves with cross-fading
-                final_wave = generated_waves[0]
-                for i in range(1, len(generated_waves)):
-                    prev_wave = final_wave
-                    next_wave = generated_waves[i]
-
-                    # Calculate cross-fade samples, ensuring it does not exceed wave lengths
-                    cross_fade_samples = int(cross_fade_duration * target_sample_rate)
-                    cross_fade_samples = min(cross_fade_samples, len(prev_wave), len(next_wave))
-
-                    if cross_fade_samples <= 0:
-                        # No overlap possible, concatenate
-                        final_wave = np.concatenate([prev_wave, next_wave])
-                        continue
-
-                    # Overlapping parts
-                    prev_overlap = prev_wave[-cross_fade_samples:]
-                    next_overlap = next_wave[:cross_fade_samples]
-
-                    # Fade out and fade in
-                    fade_out = np.linspace(1, 0, cross_fade_samples)
-                    fade_in = np.linspace(0, 1, cross_fade_samples)
-
-                    # Cross-faded overlap
-                    cross_faded_overlap = prev_overlap * fade_out + next_overlap * fade_in
-
-                    # Combine
-                    new_wave = np.concatenate(
-                        [prev_wave[:-cross_fade_samples], cross_faded_overlap, next_wave[cross_fade_samples:]]
-                    )
-
-                    final_wave = new_wave
+                final_wave = _cross_fade_waves(generated_waves, int(cross_fade_duration * target_sample_rate))
 
             # Create a combined spectrogram
             combined_spectrogram = np.concatenate(spectrograms, axis=1)
