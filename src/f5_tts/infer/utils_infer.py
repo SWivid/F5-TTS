@@ -607,6 +607,12 @@ def remove_silence_for_generated_wav(filename):
     non_silent_segs = silence.split_on_silence(
         aseg, min_silence_len=1000, silence_thresh=-50, keep_silence=500, seek_step=10
     )
+    if not non_silent_segs:
+        # Nothing passed the silence threshold (e.g. very quiet speech).
+        # Keep the generated file as it is instead of overwriting it with
+        # an empty wav.
+        return
+        
     non_silent_wave = AudioSegment.silent(duration=0)
     for non_silent_seg in non_silent_segs:
         non_silent_wave += non_silent_seg
