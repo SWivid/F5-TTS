@@ -86,7 +86,7 @@ def main():
     if tokenizer == "pinyin":
         text_vocab_set.update([chr(i) for i in range(32, 127)] + [chr(i) for i in range(192, 256)])
 
-    with open(f"{save_dir}/vocab.txt", "w") as f:
+    with open(f"{save_dir}/vocab.txt", "w", encoding="utf-8") as f:
         for vocab in sorted(text_vocab_set):
             f.write(vocab + "\n")
     print(f"\nFor {dataset_name}, sample count: {len(text_list)}")

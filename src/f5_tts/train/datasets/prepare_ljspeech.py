@@ -18,7 +18,7 @@ def main():
     duration_list = []
     text_vocab_set = set()
 
-    with open(meta_info, "r") as f:
+    with open(meta_info, "r", encoding="utf-8") as f:
         lines = f.readlines()
         for line in tqdm(lines):
             uttr, text, norm_text = line.split("|")
@@ -47,7 +47,7 @@ def main():
 
     # vocab map, i.e. tokenizer
     # add alphabets and symbols (optional, if plan to ft on de/fr etc.)
-    with open(f"{save_dir}/vocab.txt", "w") as f:
+    with open(f"{save_dir}/vocab.txt", "w", encoding="utf-8") as f:
         for vocab in sorted(text_vocab_set):
             f.write(vocab + "\n")
 

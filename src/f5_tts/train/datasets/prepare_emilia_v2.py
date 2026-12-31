@@ -24,7 +24,7 @@ def process_audio_directory(audio_dir):
 
     for file in audio_dir.iterdir():
         if file.suffix == ".json":
-            with open(file, "r") as f:
+            with open(file, "r", encoding="utf-8") as f:
                 obj = json.load(f)
                 text = obj["text"]
                 if any(f in text for f in en_filters) or repetition_found(text, length=4):
@@ -73,7 +73,7 @@ def main():
     with open(f"{save_dir}/duration.json", "w", encoding="utf-8") as f:
         json.dump({"duration": duration_list}, f, ensure_ascii=False)
 
-    with open(f"{save_dir}/vocab.txt", "w") as f:
+    with open(f"{save_dir}/vocab.txt", "w", encoding="utf-8") as f:
         for vocab in sorted(text_vocab_set):
             f.write(vocab + "\n")
 

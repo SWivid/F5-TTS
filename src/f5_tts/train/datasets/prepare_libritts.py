@@ -21,7 +21,7 @@ def deal_with_audio_dir(audio_dir):
 
     for line in audio_lists:
         text_path = line.with_suffix(".normalized.txt")
-        text = open(text_path, "r").read().strip()
+        text = open(text_path, "r", encoding="utf-8").read().strip()
         duration = sf.info(line).duration
         if duration < 0.4 or duration > 30:
             continue
@@ -69,7 +69,7 @@ def main():
         json.dump({"duration": duration_list}, f, ensure_ascii=False)
 
     # vocab map, i.e. tokenizer
-    with open(f"{save_dir}/vocab.txt", "w") as f:
+    with open(f"{save_dir}/vocab.txt", "w", encoding="utf-8") as f:
         for vocab in sorted(text_vocab_set):
             f.write(vocab + "\n")
 
