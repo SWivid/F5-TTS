@@ -114,7 +114,7 @@ def deal_with_audio_dir(audio_dir):
     vocab_set = set()
     bad_case_zh = 0
     bad_case_en = 0
-    with open(audio_jsonl, "r") as f:
+    with open(audio_jsonl, "r", encoding="utf-8") as f:
         lines = f.readlines()
         for line in tqdm(lines, desc=f"{audio_jsonl.stem}"):
             obj = json.loads(line)
@@ -191,7 +191,7 @@ def main():
     # add alphabets and symbols (optional, if plan to ft on de/fr etc.)
     # if tokenizer == "pinyin":
     #     text_vocab_set.update([chr(i) for i in range(32, 127)] + [chr(i) for i in range(192, 256)])
-    with open(f"{save_dir}/vocab.txt", "w") as f:
+    with open(f"{save_dir}/vocab.txt", "w", encoding="utf-8") as f:
         for vocab in sorted(text_vocab_set):
             f.write(vocab + "\n")
 
