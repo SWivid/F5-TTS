@@ -283,7 +283,7 @@ class ConvNeXtV2Block(nn.Module):
         self.grn = GRN(intermediate_dim)
         self.pwconv2 = nn.Linear(intermediate_dim, dim)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, mask: bool["b n"] | None = None) -> torch.Tensor:
         residual = x
         x = x.transpose(1, 2)  # b n d -> b d n
         x = self.dwconv(x)
@@ -291,6 +291,8 @@ class ConvNeXtV2Block(nn.Module):
         x = self.norm(x)
         x = self.pwconv1(x)
         x = self.act(x)
+        if mask is not None:  # keep batch padding out of the GRN sequence statistics
+            x = x.masked_fill(~mask.unsqueeze(-1), 0.0)
         x = self.grn(x)
         x = self.pwconv2(x)
         return residual + x
