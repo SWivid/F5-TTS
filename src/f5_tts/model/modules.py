@@ -475,8 +475,8 @@ class AttnProcessor:
             assert is_package_available("flash_attn"), "Please install flash-attn first."
         if attn_backend == "torch" and attn_mask_enabled:
             warnings.warn(
-                "attn_mask_enabled=True with attn_backend='torch' can consume large GPU memory. "
-                "Please switch attn_backend to 'flash_attn'.",
+                "attn_mask_enabled=True with attn_backend='torch' may be slower. "
+                "Try also switch attn_backend to 'flash_attn'.",
                 UserWarning,
             )
 
@@ -527,9 +527,8 @@ class AttnProcessor:
         if self.attn_backend == "torch":
             # mask. e.g. inference got a batch with different target durations, mask out the padding
             if self.attn_mask_enabled and mask is not None:
-                attn_mask = mask
-                attn_mask = attn_mask.unsqueeze(1).unsqueeze(1)  # 'b n -> b 1 1 n'
-                attn_mask = attn_mask.expand(batch_size, attn.heads, query.shape[-2], key.shape[-2])
+                # keep it broadcastable, sdpa materializes an expanded mask as a full 'b h n n' tensor
+                attn_mask = mask.unsqueeze(1).unsqueeze(1)  # 'b n -> b 1 1 n'
             else:
                 attn_mask = None
             x = F.scaled_dot_product_attention(query, key, value, attn_mask=attn_mask, dropout_p=0.0, is_causal=False)
@@ -666,9 +665,8 @@ class JointAttnProcessor:
         if self.attn_backend == "torch":
             # mask. e.g. inference got a batch with different target durations, mask out the padding
             if self.attn_mask_enabled and mask is not None:
-                attn_mask = mask
-                attn_mask = attn_mask.unsqueeze(1).unsqueeze(1)  # 'b n -> b 1 1 n'
-                attn_mask = attn_mask.expand(batch_size, attn.heads, query.shape[-2], key.shape[-2])
+                # keep it broadcastable, sdpa materializes an expanded mask as a full 'b h n n' tensor
+                attn_mask = mask.unsqueeze(1).unsqueeze(1)  # 'b n -> b 1 1 n'
             else:
                 attn_mask = None
             x = F.scaled_dot_product_attention(query, key, value, attn_mask=attn_mask, dropout_p=0.0, is_causal=False)
