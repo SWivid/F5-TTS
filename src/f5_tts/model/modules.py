@@ -475,8 +475,8 @@ class AttnProcessor:
             assert is_package_available("flash_attn"), "Please install flash-attn first."
         if attn_backend == "torch" and attn_mask_enabled:
             warnings.warn(
-                "attn_mask_enabled=True with attn_backend='torch' can consume large GPU memory. "
-                "Please switch attn_backend to 'flash_attn'.",
+                "attn_mask_enabled=True with attn_backend='torch' may be slower. "
+                "Try also switch attn_backend to 'flash_attn'.",
                 UserWarning,
             )
 
