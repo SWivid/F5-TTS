@@ -484,7 +484,7 @@ def infer_batch_process(
 
     # Chunk i is seeded with seed + i, so a seeded run does not depend on the global RNG state
     # or on the order in which the chunks are sampled concurrently below.
-    chunk_seeds = [int(seed) + i if seed is not None else None for i in range(len(gen_text_batches))]
+    chunk_seeds = [(int(seed) + i) % (2**64) if seed is not None else None for i in range(len(gen_text_batches))]
 
     def _infer_basic(gen_text, fix_dur, chunk_seed):
         local_speed = speed
