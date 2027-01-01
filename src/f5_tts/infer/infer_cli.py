@@ -174,6 +174,12 @@ parser.add_argument(
     type=str,
     help="Specify the device to run on",
 )
+parser.add_argument(
+    "--dtype",
+    type=str,
+    choices=["float32", "float16", "bfloat16"],
+    help="The precision to run the model in, default float16 on newer NVIDIA GPUs and float32 otherwise",
+)
 args = parser.parse_args()
 
 
@@ -221,6 +227,7 @@ sway_sampling_coef = args.sway_sampling_coef or config.get("sway_sampling_coef",
 speed = args.speed or config.get("speed", speed)
 fix_duration = args.fix_duration or config.get("fix_duration", fix_duration)
 device = args.device or config.get("device", device)
+dtype = args.dtype or config.get("dtype", None)
 
 
 # patches for pip pkg user
@@ -297,7 +304,7 @@ if vocab_file.startswith("hf://"):
 
 print(f"Using {model}...")
 ema_model = load_model(
-    model_cls, model_arc, ckpt_file, mel_spec_type=vocoder_name, vocab_file=vocab_file, device=device
+    model_cls, model_arc, ckpt_file, mel_spec_type=vocoder_name, vocab_file=vocab_file, device=device, dtype=dtype
 )
 
 

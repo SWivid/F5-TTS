@@ -80,6 +80,9 @@ f5-tts_infer-cli --model F5TTS_Base --vocoder_name bigvgan --load_vocoder_from_l
 # Use custom path checkpoint, e.g.
 f5-tts_infer-cli --ckpt_file ckpts/F5TTS_v1_Base/model_1250000.safetensors
 
+# Use full precision, e.g. for a model that breaks in fp16 (the default on newer NVIDIA GPUs)
+f5-tts_infer-cli --dtype float32
+
 # More instructions
 f5-tts_infer-cli --help
 ```

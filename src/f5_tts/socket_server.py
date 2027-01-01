@@ -97,7 +97,8 @@ class TTSStreamingProcessor:
             ode_method="euler",
             use_ema=True,
             device=self.device,
-        ).to(self.device, dtype=dtype)
+            dtype=dtype,
+        )
 
     def load_vocoder_model(self):
         return load_vocoder(vocoder_name=self.mel_spec_type, is_local=False, local_path=None, device=self.device)
