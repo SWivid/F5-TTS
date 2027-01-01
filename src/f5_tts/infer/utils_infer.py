@@ -391,6 +391,7 @@ def infer_process(
     speed=speed,
     fix_duration=fix_duration,
     device=device,
+    seed=None,
 ):
     # Split the input text into batches
     audio, sr = torchaudio.load(ref_audio)
@@ -423,6 +424,7 @@ def infer_process(
             speed=speed,
             fix_duration=fix_duration,
             device=device,
+            seed=seed,
         )
     )
 
@@ -448,6 +450,7 @@ def infer_batch_process(
     device=None,
     streaming=False,
     chunk_size=2048,
+    seed=None,
 ):
     audio, sr = ref_audio
     if audio.shape[0] > 1:
@@ -479,9 +482,9 @@ def infer_batch_process(
     else:
         fix_durations = [fix_duration] * len(gen_text_batches)
 
-    # Draw one noise seed per chunk up front, in chunk order, so seeded runs stay reproducible
-    # when the chunks are sampled concurrently below.
-    chunk_seeds = torch.randint(0, 2**62, (len(gen_text_batches),)).tolist()
+    # Chunk i is seeded with seed + i, so a seeded run does not depend on the global RNG state
+    # or on the order in which the chunks are sampled concurrently below.
+    chunk_seeds = [int(seed) + i if seed is not None else None for i in range(len(gen_text_batches))]
 
     def _infer_basic(gen_text, fix_dur, chunk_seed):
         local_speed = speed
