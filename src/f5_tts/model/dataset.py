@@ -55,14 +55,17 @@ class HFDataset(Dataset):
         return len(self.data)
 
     def __getitem__(self, index):
-        row = self.data[index]
-        audio = row["audio"]["array"]
-
-        sample_rate = row["audio"]["sampling_rate"]
-        duration = audio.shape[-1] / sample_rate
-
-        if duration > 30 or duration < 0.3:
-            return self.__getitem__((index + 1) % len(self.data))
+        size = len(self.data)
+        for _ in range(size):
+            row = self.data[index]
+            audio = row["audio"]["array"]
+            sample_rate = row["audio"]["sampling_rate"]
+            duration = audio.shape[-1] / sample_rate
+            if 0.3 <= duration <= 30:
+                break
+            index = (index + 1) % size
+        else:
+            raise IndexError("No audio clip with a duration between 0.3 and 30 seconds.")
 
         audio_tensor = torch.from_numpy(audio).float()
 
@@ -133,7 +136,8 @@ class CustomDataset(Dataset):
         return len(self.data)
 
     def __getitem__(self, index):
-        while True:
+        size = len(self.data)
+        for _ in range(size):
             row = self.data[index]
             text = row["text"]
             duration = row["duration"]
@@ -142,7 +146,9 @@ class CustomDataset(Dataset):
             if 0.3 <= duration <= 30:
                 break  # valid
 
-            index = (index + 1) % len(self.data)
+            index = (index + 1) % size
+        else:
+            raise IndexError("No audio clip with a duration between 0.3 and 30 seconds.")
 
         if self.preprocessed_mel:
             mel_spec = torch.tensor(row["mel_spec"])
