@@ -193,11 +193,13 @@ class CFM(nn.Module):
         # noise input
         # to make sure batch inference result is same with different batch size, and for sure single inference
         # still some difference maybe due to convolutional layers
+        # a seeded call draws from its own generator, so concurrent calls on other threads cannot shift its noise
         y0 = []
         for dur in duration:
-            if exists(seed):
-                torch.manual_seed(seed)
-            y0.append(torch.randn(dur, self.num_channels, device=self.device, dtype=step_cond.dtype))
+            generator = torch.Generator(device=self.device).manual_seed(seed) if exists(seed) else None
+            y0.append(
+                torch.randn(dur, self.num_channels, device=self.device, dtype=step_cond.dtype, generator=generator)
+            )
         y0 = pad_sequence(y0, padding_value=0, batch_first=True)
 
         t_start = 0

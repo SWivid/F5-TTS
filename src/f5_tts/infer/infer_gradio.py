@@ -187,6 +187,7 @@ def infer(
         speed=speed,
         show_info=show_info,
         progress=gr.Progress(),
+        seed=seed,
     )
 
     # Remove silence
