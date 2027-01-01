@@ -1,5 +1,6 @@
 import gc
 import json
+import ntpath
 import os
 import platform
 import queue
@@ -12,8 +13,9 @@ import sys
 import tempfile
 import threading
 import time
-from glob import glob
 from importlib.resources import files
+from pathlib import Path
+from typing import Union
 
 import click
 import gradio as gr
@@ -34,20 +36,53 @@ from f5_tts.infer.utils_infer import transcribe
 from f5_tts.model.utils import convert_char_to_pinyin
 
 
+def _is_within_base(path: Union[str, Path], base: Union[str, Path]) -> bool:
+    """Return True if path resolves strictly inside base without broken or cyclic symlinks."""
+    raw = Path(path)
+    try:
+        raw.stat()
+    except FileNotFoundError:
+        if raw.is_symlink():
+            return False
+    except (OSError, RuntimeError, ValueError):
+        return False
+    try:
+        base_resolved = Path(base).resolve()
+        candidate = raw.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return candidate != base_resolved and candidate.is_relative_to(base_resolved)
+
+
+def _validate_project_name(name: str) -> str:
+    """Validate that name is a single safe path component without separators or control chars."""
+    if not isinstance(name, str) or not name or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+        raise ValueError(f"invalid project_name: {name!r}")
+    clean_name = name.strip()
+    if (
+        not clean_name
+        or clean_name in (".", "..")
+        or os.path.isabs(clean_name)
+        or "/" in clean_name
+        or "\\" in clean_name
+        or ntpath.splitdrive(clean_name)[0]
+    ):
+        raise ValueError(f"invalid project_name: {name!r}")
+    return clean_name
+
+
 def _safe_project_path(base: str, name: str) -> str:
-    """Return the resolved absolute path of base/name, raising ValueError if name
-    is absolute, contains a null byte, or resolves outside base."""
-    if not name or os.path.isabs(name) or "\x00" in name:
-        raise ValueError(f"invalid project_name: {name!r}")
-    # Strip path separators and control characters to a plain filename component.
-    name = re.sub(r"[/\\]", "", name).strip()
-    if not name or name in (".", ".."):
-        raise ValueError(f"invalid project_name: {name!r}")
-    candidate = os.path.realpath(os.path.join(base, name))
-    base_real = os.path.realpath(base)
-    if not (candidate + os.sep).startswith(base_real + os.sep):
+    """Return the resolved path of base/name, raising ValueError if name is invalid
+    or resolves outside base."""
+    clean_name = _validate_project_name(name)
+    try:
+        base_resolved = Path(base).resolve()
+        raw_candidate = base_resolved / clean_name
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(f"invalid project_name: {name!r}") from exc
+    if not _is_within_base(raw_candidate, base_resolved):
         raise ValueError(f"project_name escapes base directory: {name!r}")
-    return candidate
+    return str(raw_candidate.resolve())
 
 
 training_process = None
@@ -92,6 +127,8 @@ def save_settings(
     path_project = _safe_project_path(path_project_ckpts, project_name)
     os.makedirs(path_project, exist_ok=True)
     file_setting = os.path.join(path_project, "setting.json")
+    if not _is_within_base(file_setting, path_project_ckpts):
+        raise ValueError(f"setting path escapes base directory: {project_name!r}")
 
     settings = {
         "exp_name": exp_name,
@@ -121,9 +158,13 @@ def save_settings(
 
 # Load settings from a JSON file
 def load_settings(project_name):
+    if not isinstance(project_name, str):
+        raise ValueError(f"invalid project_name: {project_name!r}")
     project_name = project_name.replace("_pinyin", "").replace("_char", "")
     path_project = _safe_project_path(path_project_ckpts, project_name)
     file_setting = os.path.join(path_project, "setting.json")
+    if not _is_within_base(file_setting, path_project_ckpts):
+        raise ValueError(f"setting path escapes base directory: {project_name!r}")
 
     # Default settings
     default_settings = {
@@ -605,7 +646,7 @@ def get_list_projects():
     project_list = []
     for folder in os.listdir(path_data):
         path_folder = os.path.join(path_data, folder)
-        if not os.path.isdir(path_folder):
+        if not os.path.isdir(path_folder) or not _is_within_base(path_folder, path_data):
             continue
         folder = folder.lower()
         if folder == "emilia_zh_en_pinyin":
@@ -618,10 +659,15 @@ def get_list_projects():
 
 
 def create_data_project(name, tokenizer_type):
-    name += "_" + tokenizer_type
+    name = _validate_project_name(name)
+    tokenizer_type = _validate_project_name(tokenizer_type)
+    name = f"{name}_{tokenizer_type}"
     project_dir = _safe_project_path(path_data, name)
+    dataset_dir = os.path.join(project_dir, "dataset")
+    if not _is_within_base(dataset_dir, path_data):
+        raise ValueError(f"dataset path escapes base directory: {name!r}")
     os.makedirs(project_dir, exist_ok=True)
-    os.makedirs(os.path.join(project_dir, "dataset"), exist_ok=True)
+    os.makedirs(dataset_dir, exist_ok=True)
     project_list, projects_selelect = get_list_projects()
     return gr.update(choices=project_list, value=name)
 
@@ -645,11 +691,16 @@ def transcribe_all(name_project, audio_files, language, user=False, progress=gr.
     os.makedirs(path_project_wavs, exist_ok=True)
 
     if user:
-        file_audios = [
-            file
-            for format in ("*.wav", "*.ogg", "*.opus", "*.mp3", "*.flac")
-            for file in glob(os.path.join(path_dataset, format))
-        ]
+        dataset_dir = Path(path_dataset)
+        if dataset_dir.is_dir() and _is_within_base(dataset_dir, path_data):
+            file_audios = [
+                str(file)
+                for format in ("*.wav", "*.ogg", "*.opus", "*.mp3", "*.flac")
+                for file in dataset_dir.glob(format)
+                if _is_within_base(file, path_data)
+            ]
+        else:
+            file_audios = []
         if file_audios == []:
             return "No audio file was found in the dataset."
     else:
@@ -1174,6 +1225,11 @@ def infer(
 ):
     global last_checkpoint, last_device, tts_api, last_ema
 
+    path_project = _safe_project_path(path_data, project)
+    vocab_file = os.path.join(path_project, "vocab.txt")
+    if not _is_within_base(vocab_file, path_data):
+        raise ValueError(f"vocab path escapes base directory: {project!r}")
+
     if not os.path.isfile(file_checkpoint):
         return None, "checkpoint not found!"
 
@@ -1183,20 +1239,13 @@ def infer(
         device_test = None
 
     if last_checkpoint != file_checkpoint or last_device != device_test or last_ema != use_ema or tts_api is None:
-        if last_checkpoint != file_checkpoint:
-            last_checkpoint = file_checkpoint
-
-        if last_device != device_test:
-            last_device = device_test
-
-        if last_ema != use_ema:
-            last_ema = use_ema
-
-        vocab_file = os.path.join(path_data, project, "vocab.txt")
-
-        tts_api = F5TTS(
+        new_tts_api = F5TTS(
             model=exp_name, ckpt_file=file_checkpoint, vocab_file=vocab_file, device=device_test, use_ema=use_ema
         )
+        tts_api = new_tts_api
+        last_checkpoint = file_checkpoint
+        last_device = device_test
+        last_ema = use_ema
 
         print("update >> ", device_test, file_checkpoint, use_ema)
 
@@ -1222,12 +1271,17 @@ def check_finetune(finetune):
 
 
 def get_checkpoints_project(project_name, is_gradio=True):
-    if project_name is None:
-        return [], ""
+    if project_name is None or project_name == "":
+        if is_gradio:
+            return gr.update(choices=[], value=None)
+        return [], None
+    if not isinstance(project_name, str):
+        raise ValueError(f"invalid project_name: {project_name!r}")
     project_name = project_name.replace("_pinyin", "").replace("_char", "")
+    path_project = _safe_project_path(path_project_ckpts, project_name)
 
-    if os.path.isdir(path_project_ckpts):
-        files_checkpoints = glob(os.path.join(path_project_ckpts, project_name, "*.pt"))
+    if os.path.isdir(path_project):
+        files_checkpoints = [str(p) for p in Path(path_project).glob("*.pt") if _is_within_base(p, path_project_ckpts)]
         # Separate pretrained and regular checkpoints
         pretrained_checkpoints = [f for f in files_checkpoints if "pretrained_" in os.path.basename(f)]
         regular_checkpoints = [
@@ -1256,12 +1310,18 @@ def get_checkpoints_project(project_name, is_gradio=True):
 
 
 def get_audio_project(project_name, is_gradio=True):
-    if project_name is None:
-        return [], ""
+    if project_name is None or project_name == "":
+        if is_gradio:
+            return gr.update(choices=[], value=None)
+        return [], None
+    if not isinstance(project_name, str):
+        raise ValueError(f"invalid project_name: {project_name!r}")
     project_name = project_name.replace("_pinyin", "").replace("_char", "")
+    path_project = _safe_project_path(path_project_ckpts, project_name)
+    path_samples = Path(path_project) / "samples"
 
-    if os.path.isdir(path_project_ckpts):
-        files_audios = glob(os.path.join(path_project_ckpts, project_name, "samples", "*.wav"))
+    if path_samples.is_dir() and _is_within_base(path_samples, path_project_ckpts):
+        files_audios = [str(p) for p in path_samples.glob("*.wav") if _is_within_base(p, path_project_ckpts)]
         files_audios = sorted(files_audios, key=lambda x: int(os.path.basename(x).split("_")[1].split(".")[0]))
 
         files_audios = [item.replace("_gen.wav", "") for item in files_audios if item.endswith("_gen.wav")]
@@ -1358,12 +1418,18 @@ def get_combined_stats():
 
 
 def get_audio_select(file_sample):
-    select_audio_ref = file_sample
-    select_audio_gen = file_sample
+    if file_sample is None or file_sample == "":
+        return None, None
+    if not isinstance(file_sample, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in file_sample):
+        raise ValueError(f"invalid audio sample path: {file_sample!r}")
 
-    if file_sample is not None:
-        select_audio_ref += "_ref.wav"
-        select_audio_gen += "_gen.wav"
+    select_audio_ref = f"{file_sample}_ref.wav"
+    select_audio_gen = f"{file_sample}_gen.wav"
+
+    if not (
+        _is_within_base(select_audio_ref, path_project_ckpts) and _is_within_base(select_audio_gen, path_project_ckpts)
+    ):
+        raise ValueError(f"audio sample escapes checkpoint directory: {file_sample!r}")
 
     return select_audio_ref, select_audio_gen
 
