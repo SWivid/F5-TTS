@@ -29,6 +29,7 @@ model:
     ff_mult: 4
     text_mask_padding: False
     pe_attn_head: 1
+    attn_mask_enabled: False
   mel_spec:
     target_sample_rate: 24000
     n_mel_channels: 100
