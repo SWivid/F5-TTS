@@ -127,7 +127,7 @@ Vocab: hf://hvoss-techfak/F5-TTS-German/vocab.txt
 Config: {"dim": 1024, "depth": 22, "heads": 16, "ff_mult": 2, "text_dim": 512, "text_mask_padding": False, "conv_layers": 4, "pe_attn_head": 1}
 ```
 
-- Finetuned by [@hvoss-techfak](https://github.com/hvoss-techfak)
+- Finetuned by @hvoss-techfak
 
 
 ## Hindi
@@ -208,7 +208,7 @@ Model: hf://hotstone228/F5-TTS-Russian/model_last.safetensors
 Vocab: hf://hotstone228/F5-TTS-Russian/vocab.txt
 Config: {"dim": 1024, "depth": 22, "heads": 16, "ff_mult": 2, "text_dim": 512, "text_mask_padding": False, "conv_layers": 4, "pe_attn_head": 1}
 ```
-- Finetuned by [HotDro4illa](https://github.com/HotDro4illa)
+- Finetuned by HotDro4illa
 - Any improvements are welcome
 
 
