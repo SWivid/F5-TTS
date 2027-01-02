@@ -72,12 +72,18 @@ class AudioEmbedding(nn.Module):
         self.linear = nn.Linear(2 * in_dim, out_dim)
         self.conv_pos_embed = ConvPositionEmbedding(out_dim)
 
-    def forward(self, x: float["b n d"], cond: float["b n d"], drop_audio_cond=False):
+    def forward(
+        self,
+        x: float["b n d"],
+        cond: float["b n d"],
+        drop_audio_cond=False,
+        audio_mask: bool["b n"] | None = None,
+    ):
         if drop_audio_cond:
             cond = torch.zeros_like(cond)
         x = torch.cat((x, cond), dim=-1)
         x = self.linear(x)
-        x = self.conv_pos_embed(x) + x
+        x = self.conv_pos_embed(x, mask=audio_mask) + x
         return x
 
 
@@ -111,6 +117,7 @@ class MMDiT(nn.Module):
         self.rotary_embed = RotaryEmbedding(dim_head)
 
         self.dim = dim
+        self.attn_mask_enabled = attn_mask_enabled
         self.depth = depth
 
         self.transformer_blocks = nn.ModuleList(
@@ -192,6 +199,7 @@ class MMDiT(nn.Module):
         drop_audio_cond: bool = False,
         drop_text: bool = False,
         cache: bool = True,
+        audio_mask: bool["b n"] | None = None,
     ):
         if cache:
             if drop_text:
@@ -204,7 +212,7 @@ class MMDiT(nn.Module):
                 c = self.text_cond
         else:
             c = self.text_embed(text, drop_text=drop_text)
-        x = self.audio_embed(x, cond, drop_audio_cond=drop_audio_cond)
+        x = self.audio_embed(x, cond, drop_audio_cond=drop_audio_cond, audio_mask=audio_mask)
 
         return x, c
 
@@ -229,10 +237,16 @@ class MMDiT(nn.Module):
 
         # t: conditioning (time), c: context (text + masked cond audio), x: noised input audio
         t = self.time_embed(time)
+        # mask the conv pos embed only together with attention, masking just one of them hurts batched inference
+        audio_mask = mask if self.attn_mask_enabled else None
         c_mask = (text + 1) != 0  # True = valid, False = padding (-1 tokens)
         if cfg_infer:  # pack cond & uncond forward: b n d -> 2b n d
-            x_cond, c_cond = self.get_input_embed(x, cond, text, drop_audio_cond=False, drop_text=False, cache=cache)
-            x_uncond, c_uncond = self.get_input_embed(x, cond, text, drop_audio_cond=True, drop_text=True, cache=cache)
+            x_cond, c_cond = self.get_input_embed(
+                x, cond, text, drop_audio_cond=False, drop_text=False, cache=cache, audio_mask=audio_mask
+            )
+            x_uncond, c_uncond = self.get_input_embed(
+                x, cond, text, drop_audio_cond=True, drop_text=True, cache=cache, audio_mask=audio_mask
+            )
             x = torch.cat((x_cond, x_uncond), dim=0)
             c = torch.cat((c_cond, c_uncond), dim=0)
             t = torch.cat((t, t), dim=0)
@@ -240,7 +254,7 @@ class MMDiT(nn.Module):
             c_mask = torch.cat((c_mask, c_mask), dim=0)
         else:
             x, c = self.get_input_embed(
-                x, cond, text, drop_audio_cond=drop_audio_cond, drop_text=drop_text, cache=cache
+                x, cond, text, drop_audio_cond=drop_audio_cond, drop_text=drop_text, cache=cache, audio_mask=audio_mask
             )
 
         seq_len = x.shape[1]
